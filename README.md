@@ -1,121 +1,75 @@
 # MoneyChange MCP
 
-A public, read-only MCP service for finding banknote and coin images, exploring museum records, and checking central-bank reference exchange rates or historical currency conversions.
+MoneyChange provides nine read-only tools for banknote and coin catalogues, museum records, central-bank reference rates, Torrevieja cash-office information, and visitor guidance.
 
 - MCP endpoint: <https://moneychange.es/mcp>
 - Public agent directory: <https://moneychange.es/agents>
 - Glama listing: <https://glama.ai/mcp/connectors/io.github.Personaz1/moneychange>
 
-The endpoint accepts JSON-RPC 2.0 over HTTP POST and advertises MCP protocol version `2025-06-18`. No API key is required. Send `Content-Type: application/json`; MCP clients can also send `MCP-Protocol-Version: 2025-06-18`.
+The endpoint uses JSON-RPC 2.0 over HTTP POST and advertises MCP protocol `2025-06-18`. No API key is required. Send `Content-Type: application/json`; MCP clients should also send `MCP-Protocol-Version: 2025-06-18`. Use `initialize` and `tools/list` to discover the live server version and schemas.
 
-## Connect
+## Connect and choose a tool
 
-Use `https://moneychange.es/mcp` as the server URL in an MCP client that supports Streamable HTTP. The endpoint is POST-only for JSON-RPC; a normal browser GET is not the MCP transport.
+In an MCP client that supports Streamable HTTP, add `https://moneychange.es/mcp` as the server URL. `/mcp` is POST-only for JSON-RPC calls; a regular browser GET displays the public documentation page.
 
-The nine read-only tools are:
+| If you need… | Call | Useful inputs |
+| --- | --- | --- |
+| Banknote designs and image links | `banknotes` | `currency`, `value`, `year`, `series`, `id`; `imageSide` for an inline preview |
+| Illustrated historical coins | `coins` | `q`, `denomination`, `material`, `year`, `id`; negative years are BCE |
+| Smithsonian or ANS records, or illustrated collection records | `archive` | `set: "coin"`, `"ans"`, or `"photos"`; `q` and `imageSide` |
+| Current central-bank reference rates | `exchange_rates` | `source`, `base`, optional `currency` and `date` |
+| Historical central-bank rates | `historical_rates` | required `currency`; `days` or `startDate`/`endDate`, plus `source` and `base` |
+| A dated reference conversion | `convert` | required `amount` as a decimal string, `from`, and `to`; optional `source` and `date` |
+| Torrevieja offices, published cash rates, or an indicative cash quote | `local_exchange` | `office` or `currency`; for a quote use a decimal string for `amount`, `from`, and `to` together |
+| Visitor and new-resident guide | `welcome_pass` | `lang`: `en`, `es`, `pl`, or `ru` |
+| Several public datasets in one response, including a cash estimate | `query` | comma-separated `datasets`; for `quote`, numeric `amount`, currency codes `from` and `to`, optional `office` |
 
-| Tool | Purpose |
-| --- | --- |
-| `banknotes` | Search banknote designs by currency, value, year, series, or ID. |
-| `coins` | Search illustrated historical coins by text, denomination, material, year, or ID. Negative years are BCE. |
-| `archive` | Search Smithsonian and ANS records, or the illustrated collection with `set: "photos"`. |
-| `exchange_rates` | Read central-bank reference rates; rates are target units per base unit. |
-| `historical_rates` | Read dated reference-rate history. Use `currency` and `days`, or a date range. |
-| `convert` | Convert a decimal-string amount using a selected reference source and date. |
-| `local_exchange` | Read Torrevieja office information and published cash rates, or request an indicative quote. |
-| `welcome_pass` | Read the public Torrevieja visitor and new-resident guide. |
-| `query` | Combine datasets, including an indicative cash estimate via `datasets: "quote"`. |
+These are the existing public tool names. For exact argument types, limits, and optional fields, use the live `tools/list` schemas. Sample requests for all nine tools are in [`examples/requests.json`](examples/requests.json).
 
-Use `tools/list` for the live schemas. Sample requests are in [`examples/requests.json`](examples/requests.json). [`examples/check.mjs`](examples/check.mjs) makes one initialize/list check and a sample call to each of the nine tools.
+## Runnable examples
 
-## Quick start
-
-This standalone call retrieves both image URLs for the Europa series €20 note.
+This call finds the Europa series €20 banknote. `imageSide: "both"` asks for inline image content for the first match when local previews are available. The URLs remain in the returned record.
 
 ```sh
 curl https://moneychange.es/mcp \
   -H 'content-type: application/json' \
   -H 'mcp-protocol-version: 2025-06-18' \
   -H 'accept: application/json, text/event-stream' \
-  --data '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"banknotes","arguments":{"currency":"EUR","value":20,"year":2015,"lang":"en","limit":1}}}'
+  --data '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"banknotes","arguments":{"currency":"EUR","value":20,"year":2015,"lang":"en","limit":1,"imageSide":"both"}}}'
 ```
 
-The live response's `result.structuredContent.records` contains the record fields. An abbreviated excerpt from a real response looks like this:
+For `banknotes`, `coins`, `archive`, and the reference-rate tools, inspect `result.structuredContent` when present. The banknote result includes `records`; each record may include image URLs, source and rights fields, and coverage information. For `query`, inspect the JSON payload in `result.content[0].text` instead; it returns dataset blocks and may include an `errors` array.
 
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 1,
-  "result": {
-    "structuredContent": {
-      "total": 1,
-      "records": [{
-        "id": "eur-20-2015",
-        "currency": "EUR",
-        "value": 20,
-        "series": "Europa series",
-        "year": 2015,
-        "images": {
-          "front": "https://moneychange.es/assets/notes/eur-20-front.webp",
-          "back": "https://moneychange.es/assets/notes/eur-20-back.webp"
-        },
-        "rights": {
-          "reproductionRules": "https://www.ecb.europa.eu/euro/banknotes/images/html/index.en.html"
-        },
-        "imageCoverage": "separate"
-      }]
-    }
-  }
-}
+To request an indicative office cash estimate, use `query` with `datasets: "quote"`. Here, `amount` is a JSON number (unlike the decimal-string `amount` accepted by `convert`):
+
+```sh
+curl https://moneychange.es/mcp \
+  -H 'content-type: application/json' \
+  -H 'mcp-protocol-version: 2025-06-18' \
+  -H 'accept: application/json, text/event-stream' \
+  --data '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"query","arguments":{"datasets":"quote","amount":100.50,"from":"EUR","to":"USD","office":"concepcion"}}}'
 ```
 
-Check the live response for the latest catalogue data.
+## Results and limitations
 
-Here is a compact example of the shape returned by `exchange_rates` (values and dates vary):
+- Tool-level input or data errors are returned as `result.isError: true` with an explanation in `result.content`. JSON-RPC errors use the top-level `error` field. A rate-limit response is HTTP 429; honor `Retry-After` before trying again.
+- Catalogue images are links to public files, not proof that a physical note is genuine or accepted by an office. Inline previews are limited to the first match and may be unavailable. Follow each record's source, `rights`, and `imageCoverage` fields before reuse.
+- Reference rates are not office cash rates. Rates are target currency units per one base unit. `source: "auto"` tries ECB, Poland NBP table A, NBU, then weekly Poland NBP table B with same-date table A values; this is source priority, not a newest-timestamp ranking. Missing observations are not filled from another series. Pin `source` when reproducibility matters.
+- Historical NBP/NBU requests cover at most 366 calendar days per call; ECB history is available from 1999 where published. Use ISO 4217 three-letter currency codes and `YYYY-MM-DD` dates. `convert` uses a non-negative decimal string such as `"100.50"`.
+- `local_exchange` only describes MoneyChange's Torrevieja offices. A quote is indicative: it does not reserve cash or fix a rate. Reservations and rate fixing require staff confirmation via WhatsApp. Acceptance of a specific banknote is decided at the counter.
 
-```json
-{
-  "provider": "ecb",
-  "frequency": "business-day",
-  "source": "European Central Bank reference rates",
-  "base": "EUR",
-  "kind": "reference",
-  "derived": false,
-  "unit": "target currency units per 1 EUR",
-  "date": "YYYY-MM-DD",
-  "rates": { "USD": "<decimal string>" }
-}
-```
+## Privacy and troubleshooting
 
-### A catalogue image example
+The [privacy policy](https://moneychange.es/privacy-policy) describes aggregate MCP usage statistics and temporary IP-based rate limiting. Keep personal details out of searches.
 
-The live `banknotes` result for `eur-20-2015` links to the catalogue's [front image](https://moneychange.es/assets/notes/eur-20-front.webp) and [back image](https://moneychange.es/assets/notes/eur-20-back.webp). These are direct links to the public catalogue files, not copies hosted in this repository. The record cites the [ECB banknote page](https://www.ecb.europa.eu/euro/banknotes/current/denominations/html/index.en.html) as its source and points to the [ECB image reproduction rules](https://www.ecb.europa.eu/euro/banknotes/images/html/index.en.html). Check those rules before reproducing an image.
+If a reference lookup returns `rate_unavailable`, check the currency pair and publication date. For `invalid_range`, shorten the window. For `source_unavailable`, retry later. When a batch returns partial data, check its `errors` before using the results.
 
-## Images and source records
+## Check the live service
 
-Banknote and coin search results include image URLs, source details, pagination, and available rights or coverage metadata. `imageSide: "front"`, `"back"`, or `"both"` asks for inline image content for the first matching record when a local preview is available; the URLs remain in structured content. The archive tool can also return museum metadata without pictures.
-
-Treat every record independently: retain its cited source and follow its `rights` and `imageCoverage` fields before copying, redistributing, or reusing an image. A catalogue image documents a design; it does not authenticate a physical note or establish that a cash desk will accept it. Availability of a linked image is not guaranteed.
-
-## Rates, dates, and formats
-
-`source: "auto"` selects the first source with the requested pair, in this order: ECB, Poland NBP table A, National Bank of Ukraine, then Poland NBP table B (with same-date table A values). Pin a source when reproducibility matters. `nbp_b` offers the widest currency coverage. Returned values carry provider, date, and frequency information; derived cross-rates are marked as derived. Auto priority is not a “latest timestamp” ranking. A missing observation is not filled from another series.
-
-| Source | Published frequency and coverage |
-| --- | --- |
-| ECB | Working days; historical archive from 1999 where available. [ECB reference rates](https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.xml) |
-| NBP table A | Working days. [NBP API](https://api.nbp.pl/en.html) |
-| NBU | Daily values by effective date. [NBU API description](https://bank.gov.ua/admin_uploads/article/Instr_API_KURS_VAL_Full_eng.pdf) |
-| NBP table B | Weekly. [Publication schedule](https://nbp.pl/statystyka-i-sprawozdawczosc/kursy/informacja-o-terminach-publikacji-kursow-walut/) |
-
-Use ISO 4217 three-letter codes for currencies and `YYYY-MM-DD` for dates. The `convert` tool takes `amount` as a decimal string, for example `"100.50"`. For `query` with `datasets: "quote"`, pass `amount` as a JSON number and include `from` and `to` (for example `{"datasets":"quote","amount":100.50,"from":"EUR","to":"USD"}`). This quote uses the local office cash board and is indicative. Other money values returned by the service are decimal strings; indicator values are numbers. Historical NBP/NBU requests allow up to 366 calendar days per call. Results are reference calculations, not a cash offer, reservation, or guaranteed execution price. Published office cash rates are separate from central-bank reference rates.
-
-## Usage
-
-The endpoint is limited to 60 requests per minute per IP. Respect HTTP 429 and its `Retry-After` header; avoid unnecessary parallel calls. The smoke-check script deliberately sends requests one at a time.
+Run the smoke check with Node.js:
 
 ```sh
 node examples/check.mjs
 ```
 
-GitHub Actions runs this check on pushes and pull requests. It uses no secrets and sends at most 11 sequential POST requests (initialize, tools/list, and one example call per tool). The checker enforces that limit and does not retry failed requests, so it remains below the service's published per-IP rate limit.
+It initializes the server, lists tools, then makes one sequential call to each of the nine public tools (11 POST requests total). It sends `x-moneychange-monitor: 1` so these diagnostic requests are marked as monitoring traffic, and it does not retry failures. The endpoint limits requests to 60 per minute per IP; avoid unnecessary parallel calls and honor HTTP 429 responses.
