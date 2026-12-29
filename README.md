@@ -28,6 +28,69 @@ The nine read-only tools are:
 
 Use `tools/list` for the live schemas. Sample requests are in [`examples/requests.json`](examples/requests.json). [`examples/check.mjs`](examples/check.mjs) makes one initialize/list check and a sample call to each of the nine tools.
 
+## Quick start
+
+This standalone call retrieves both image URLs for the Europa series €20 note.
+
+```sh
+curl https://moneychange.es/mcp \
+  -H 'content-type: application/json' \
+  -H 'mcp-protocol-version: 2025-06-18' \
+  -H 'accept: application/json, text/event-stream' \
+  --data '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"banknotes","arguments":{"currency":"EUR","value":20,"year":2015,"lang":"en","limit":1}}}'
+```
+
+The live response's `result.structuredContent.records` contains the record fields. An abbreviated excerpt from a real response looks like this:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "structuredContent": {
+      "total": 1,
+      "records": [{
+        "id": "eur-20-2015",
+        "currency": "EUR",
+        "value": 20,
+        "series": "Europa series",
+        "year": 2015,
+        "images": {
+          "front": "https://moneychange.es/assets/notes/eur-20-front.webp",
+          "back": "https://moneychange.es/assets/notes/eur-20-back.webp"
+        },
+        "rights": {
+          "reproductionRules": "https://www.ecb.europa.eu/euro/banknotes/images/html/index.en.html"
+        },
+        "imageCoverage": "separate"
+      }]
+    }
+  }
+}
+```
+
+Check the live response for the latest catalogue data.
+
+Here is a compact example of the shape returned by `exchange_rates` (values and dates vary):
+
+```json
+{
+  "provider": "ecb",
+  "frequency": "business-day",
+  "source": "European Central Bank reference rates",
+  "base": "EUR",
+  "kind": "reference",
+  "derived": false,
+  "unit": "target currency units per 1 EUR",
+  "date": "YYYY-MM-DD",
+  "rates": { "USD": "<decimal string>" }
+}
+```
+
+### A catalogue image example
+
+The live `banknotes` result for `eur-20-2015` links to the catalogue's [front image](https://moneychange.es/assets/notes/eur-20-front.webp) and [back image](https://moneychange.es/assets/notes/eur-20-back.webp). These are direct links to the public catalogue files, not copies hosted in this repository. The record cites the [ECB banknote page](https://www.ecb.europa.eu/euro/banknotes/current/denominations/html/index.en.html) as its source and points to the [ECB image reproduction rules](https://www.ecb.europa.eu/euro/banknotes/images/html/index.en.html). Check those rules before reproducing an image.
+
 ## Images and source records
 
 Banknote and coin search results include image URLs, source details, pagination, and available rights or coverage metadata. `imageSide: "front"`, `"back"`, or `"both"` asks for inline image content for the first matching record when a local preview is available; the URLs remain in structured content. The archive tool can also return museum metadata without pictures.
@@ -54,3 +117,5 @@ The endpoint is limited to 60 requests per minute per IP. Respect HTTP 429 and i
 ```sh
 node examples/check.mjs
 ```
+
+GitHub Actions runs this check on pushes and pull requests. It uses no secrets and sends at most 11 sequential POST requests (initialize, tools/list, and one example call per tool). The checker enforces that limit and does not retry failed requests, so it remains below the service's published per-IP rate limit.

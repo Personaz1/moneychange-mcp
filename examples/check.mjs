@@ -1,5 +1,7 @@
 const endpoint = 'https://moneychange.es/mcp';
+const maxRequests = 11; // initialize + tools/list + one call per public tool
 const headers = {
+  'x-moneychange-monitor': '1',
   'content-type': 'application/json',
   'mcp-protocol-version': '2025-06-18',
   accept: 'application/json, text/event-stream',
@@ -7,7 +9,7 @@ const headers = {
 
 async function rpc(payload) {
   const response = await fetch(endpoint, {
-    signal: AbortSignal.timeout(30000),
+    signal: AbortSignal.timeout(15000),
     method: 'POST',
     headers,
     body: JSON.stringify(payload),
@@ -27,6 +29,16 @@ const listed = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
 const available = new Set((listed.result?.tools ?? []).map(tool => tool.name));
 const { readFile } = await import('node:fs/promises');
 const requests = JSON.parse(await readFile(new URL('./requests.json', import.meta.url), 'utf8'));
+if (!Array.isArray(requests) || requests.length !== 9) {
+  throw new Error('examples/requests.json must contain exactly nine tool calls');
+}
+if (requests.length + 2 > maxRequests) {
+  throw new Error(`Refusing to send more than ${maxRequests} requests in one run`);
+}
+const requestNames = requests.map(request => request?.params?.name);
+if (new Set(requestNames).size !== requestNames.length || requestNames.some(name => typeof name !== 'string')) {
+  throw new Error('Each example must name a unique tool');
+}
 const calls = requests.map(({params}) => [params.name, params.arguments]);
 
 let failed = 0;
