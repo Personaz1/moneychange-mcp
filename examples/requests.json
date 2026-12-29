@@ -1,0 +1,11 @@
+[
+  {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"banknotes","arguments":{"currency":"EUR","value":20,"year":2015,"lang":"en","limit":2,"imageSide":"both"}}},
+  {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"coins","arguments":{"q":"ancient coin","lang":"en","limit":2,"imageSide":"both"}}},
+  {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"archive","arguments":{"set":"photos","q":"coin","lang":"en","imageSide":"both"}}},
+  {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"exchange_rates","arguments":{"source":"ecb","base":"EUR","currency":"USD"}}},
+  {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"historical_rates","arguments":{"source":"ecb","base":"EUR","currency":"USD","days":7,"limit":7}}},
+  {"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"convert","arguments":{"source":"ecb","from":"USD","to":"EUR","amount":"100.00"}}},
+  {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"local_exchange","arguments":{}}},
+  {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"welcome_pass","arguments":{"lang":"en"}}},
+  {"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"query","arguments":{"datasets":"quote","amount":100.50,"from":"EUR","to":"USD"}}}
+]
